@@ -281,4 +281,66 @@ def test_security_headers_sessions_password_hashing_and_audit_logs(client, monke
     assert client.get("/api/auth/session").json()["authenticated"] is False
 
 
+def test_vercel_deployment_endpoints_cors_and_auth_protections(client, monkeypatch):
+    import api.index as vercel_entry
+    from app.security import create_session_token, verify_session_token
+
+    assert vercel_entry.app is main.app
+
+    root_res = client.get("/")
+    assert root_res.status_code == 200 and root_res.json()["status"] == "ok"
+
+    health_res = client.get("/health")
+    assert health_res.status_code == 200 and health_res.json()["status"] == "ok"
+
+    docs_res = client.get("/docs")
+    assert docs_res.status_code == 200 and "Swagger UI" in docs_res.text
+
+    # CORS preflight works for allowed origin without wildcards
+    preflight = client.options(
+        "/api/auth/login",
+        headers={
+            "Origin": "http://localhost:5173",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type",
+        },
+    )
+    assert preflight.status_code == 200
+    assert preflight.headers.get("access-control-allow-origin") == "http://localhost:5173"
+    assert preflight.headers.get("access-control-allow-credentials") == "true"
+
+    # Wildcards rejected and trailing slashes normalized when building CORS origins
+    monkeypatch.setenv("ALLOWED_ORIGINS", "*,https://a.example.com/")
+    monkeypatch.setenv("FRONTEND_URL", "https://aquanex-frontend.vercel.app/")
+    assert main._cors_origins() == ["https://a.example.com", "https://aquanex-frontend.vercel.app"]
+
+    # SECRET_KEY signs session tokens consistently when SESSION_SECRET is unset
+    monkeypatch.delenv("SESSION_SECRET", raising=False)
+    monkeypatch.setenv("SECRET_KEY", "test-vercel-secret-key")
+    tok = create_session_token("vercel_op", "analyst")
+    assert verify_session_token(tok)["sub"] == "vercel_op"
+
+    # Invalid admin token returns 401 and protected endpoints remain locked
+    bad_admin = client.post("/api/auth/login", json={"username": "op1", "admin_token": "wrong-token"})
+    assert bad_admin.status_code == 401
+    assert client.get("/api/audit-logs").status_code == 401
+
+    # Valid analyst login succeeds via POST /api/auth/login and sets HttpOnly cookie
+    ok_login = client.post("/api/auth/login", json={"username": "Ananya Sharma (Water Analyst)"})
+    assert ok_login.status_code == 200 and ok_login.json()["authenticated"] is True
+    set_cookie_hdr = ok_login.headers.get("set-cookie", "").lower()
+    assert "httponly" in set_cookie_hdr
+
+    # HTTPS / Vercel requests enforce Secure + SameSite=None on cookies
+    monkeypatch.setenv("VERCEL", "1")
+    https_login = client.post(
+        "/api/auth/login",
+        json={"username": "Ananya Sharma (Water Analyst)"},
+        headers={"X-Forwarded-Proto": "https"},
+    )
+    https_cookie = https_login.headers.get("set-cookie", "").lower()
+    assert "secure" in https_cookie and "samesite=none" in https_cookie
+
+
+
 

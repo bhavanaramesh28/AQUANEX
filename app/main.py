@@ -7,6 +7,7 @@ import os
 import re
 import secrets
 import sqlite3
+import tempfile
 import time
 from collections import defaultdict, deque
 from contextlib import asynccontextmanager, contextmanager
@@ -43,109 +44,147 @@ CATEGORIES = ("leak", "shortage", "low_pressure", "no_supply", "contamination", 
 STATUSES = ("received", "under_review", "in_progress", "resolved", "rejected")
 MAX_UPLOAD_BYTES = 2 * 1024 * 1024  # 2 MB
 UPLOAD_DIR = Path(__file__).resolve().parent.parent / "uploads"
+_INITIALIZED_DBS: set[str] = set()
+
+
+def _upload_dir() -> Path:
+    """Return writable directory for image uploads (uses system temp dir on read-only Vercel serverless)."""
+    if os.getenv("VERCEL"):
+        return Path(tempfile.gettempdir()) / "aquanex_uploads"
+    return UPLOAD_DIR
 
 
 def db_path() -> str:
-    return os.getenv("AQUANEX_DB_PATH", "aquanex.db")
+    explicit = os.getenv("AQUANEX_DB_PATH")
+    if explicit:
+        return explicit
+    db_url = os.getenv("DATABASE_URL", "")
+    if db_url.startswith("sqlite:///"):
+        return db_url[len("sqlite:///") :]
+    if os.getenv("VERCEL"):
+        return str(Path(tempfile.gettempdir()) / "aquanex.db")
+    return "aquanex.db"
 
 
 @contextmanager
 def db():
-    conn = sqlite3.connect(db_path())
+    path = db_path()
+    conn = sqlite3.connect(path)
     conn.row_factory = sqlite3.Row
     try:
+        if path not in _INITIALIZED_DBS or not _schema_exists(conn):
+            _ensure_schema(conn)
+            _INITIALIZED_DBS.add(path)
         yield conn
         conn.commit()
     finally:
         conn.close()
 
 
+def _schema_exists(conn: sqlite3.Connection) -> bool:
+    row = conn.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='audit_logs'"
+    ).fetchone()
+    return row is not None
+
+
+def _ensure_schema(conn: sqlite3.Connection) -> None:
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS reports (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ref TEXT NOT NULL UNIQUE,
+            zone_id TEXT NOT NULL,
+            category TEXT NOT NULL,
+            description TEXT NOT NULL,
+            contact TEXT,
+            reporter_name TEXT,
+            location_detail TEXT,
+            incident_date TEXT,
+            image_filename TEXT,
+            status TEXT NOT NULL DEFAULT 'received',
+            verification_status TEXT NOT NULL DEFAULT 'unverified',
+            duplicate_of TEXT,
+            admin_response TEXT,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"""
+    )
+    existing_cols = {r["name"] for r in conn.execute("PRAGMA table_info(reports)").fetchall()}
+    static_migrations = {
+        "reporter_name": "ALTER TABLE reports ADD COLUMN reporter_name TEXT",
+        "location_detail": "ALTER TABLE reports ADD COLUMN location_detail TEXT",
+        "incident_date": "ALTER TABLE reports ADD COLUMN incident_date TEXT",
+        "image_filename": "ALTER TABLE reports ADD COLUMN image_filename TEXT",
+        "verification_status": "ALTER TABLE reports ADD COLUMN verification_status TEXT NOT NULL DEFAULT 'unverified'",
+        "duplicate_of": "ALTER TABLE reports ADD COLUMN duplicate_of TEXT",
+        "admin_response": "ALTER TABLE reports ADD COLUMN admin_response TEXT",
+    }
+    for col, stmt in static_migrations.items():
+        if col not in existing_cols:
+            conn.execute(stmt)
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_reports_status ON reports(status, id)")
+
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS custom_readings (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            zone_id TEXT NOT NULL,
+            date TEXT NOT NULL,
+            inlet_m3 REAL NOT NULL,
+            outlet_m3 REAL NOT NULL,
+            pressure_bar REAL NOT NULL,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"""
+    )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_readings_zone_date ON custom_readings(zone_id, date)")
+
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS water_quality_tests (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            zone_id TEXT NOT NULL,
+            sample_date TEXT NOT NULL,
+            source TEXT NOT NULL,
+            ph REAL,
+            turbidity_ntu REAL,
+            tds_mg_l REAL,
+            temperature_c REAL,
+            conductivity_us_cm REAL,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"""
+    )
+    wq_cols = {r["name"] for r in conn.execute("PRAGMA table_info(water_quality_tests)").fetchall()}
+    if "temperature_c" not in wq_cols:
+        conn.execute("ALTER TABLE water_quality_tests ADD COLUMN temperature_c REAL")
+
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS maintenance_tasks (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            zone_id TEXT NOT NULL,
+            segment_id TEXT NOT NULL,
+            title TEXT NOT NULL,
+            priority TEXT NOT NULL DEFAULT 'scheduled',
+            status TEXT NOT NULL DEFAULT 'pending',
+            notes TEXT,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"""
+    )
+
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS audit_logs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            client_ip TEXT NOT NULL,
+            actor TEXT NOT NULL,
+            action TEXT NOT NULL,
+            target TEXT NOT NULL,
+            outcome TEXT NOT NULL,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"""
+    )
+
+
 def init_db() -> None:
-    with db() as conn:
-        conn.execute(
-            """CREATE TABLE IF NOT EXISTS reports (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                ref TEXT NOT NULL UNIQUE,
-                zone_id TEXT NOT NULL,
-                category TEXT NOT NULL,
-                description TEXT NOT NULL,
-                contact TEXT,
-                reporter_name TEXT,
-                location_detail TEXT,
-                incident_date TEXT,
-                image_filename TEXT,
-                status TEXT NOT NULL DEFAULT 'received',
-                verification_status TEXT NOT NULL DEFAULT 'unverified',
-                duplicate_of TEXT,
-                admin_response TEXT,
-                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"""
-        )
-        existing_cols = {r["name"] for r in conn.execute("PRAGMA table_info(reports)").fetchall()}
-        static_migrations = {
-            "reporter_name": "ALTER TABLE reports ADD COLUMN reporter_name TEXT",
-            "location_detail": "ALTER TABLE reports ADD COLUMN location_detail TEXT",
-            "incident_date": "ALTER TABLE reports ADD COLUMN incident_date TEXT",
-            "image_filename": "ALTER TABLE reports ADD COLUMN image_filename TEXT",
-            "verification_status": "ALTER TABLE reports ADD COLUMN verification_status TEXT NOT NULL DEFAULT 'unverified'",
-            "duplicate_of": "ALTER TABLE reports ADD COLUMN duplicate_of TEXT",
-            "admin_response": "ALTER TABLE reports ADD COLUMN admin_response TEXT",
-        }
-        for col, stmt in static_migrations.items():
-            if col not in existing_cols:
-                conn.execute(stmt)
-        conn.execute("CREATE INDEX IF NOT EXISTS idx_reports_status ON reports(status, id)")
-
-        conn.execute(
-            """CREATE TABLE IF NOT EXISTS custom_readings (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                zone_id TEXT NOT NULL,
-                date TEXT NOT NULL,
-                inlet_m3 REAL NOT NULL,
-                outlet_m3 REAL NOT NULL,
-                pressure_bar REAL NOT NULL,
-                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"""
-        )
-        conn.execute("CREATE INDEX IF NOT EXISTS idx_readings_zone_date ON custom_readings(zone_id, date)")
-
-        conn.execute(
-            """CREATE TABLE IF NOT EXISTS water_quality_tests (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                zone_id TEXT NOT NULL,
-                sample_date TEXT NOT NULL,
-                source TEXT NOT NULL,
-                ph REAL,
-                turbidity_ntu REAL,
-                tds_mg_l REAL,
-                temperature_c REAL,
-                conductivity_us_cm REAL,
-                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"""
-        )
-        wq_cols = {r["name"] for r in conn.execute("PRAGMA table_info(water_quality_tests)").fetchall()}
-        if "temperature_c" not in wq_cols:
-            conn.execute("ALTER TABLE water_quality_tests ADD COLUMN temperature_c REAL")
-
-        conn.execute(
-            """CREATE TABLE IF NOT EXISTS maintenance_tasks (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                zone_id TEXT NOT NULL,
-                segment_id TEXT NOT NULL,
-                title TEXT NOT NULL,
-                priority TEXT NOT NULL DEFAULT 'scheduled',
-                status TEXT NOT NULL DEFAULT 'pending',
-                notes TEXT,
-                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"""
-        )
-
-        conn.execute(
-            """CREATE TABLE IF NOT EXISTS audit_logs (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                client_ip TEXT NOT NULL,
-                actor TEXT NOT NULL,
-                action TEXT NOT NULL,
-                target TEXT NOT NULL,
-                outcome TEXT NOT NULL,
-                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"""
-        )
+    path = db_path()
+    conn = sqlite3.connect(path)
+    conn.row_factory = sqlite3.Row
+    try:
+        _ensure_schema(conn)
+        conn.commit()
+        _INITIALIZED_DBS.add(path)
+    finally:
+        conn.close()
 
 
 def _record_audit(request: Optional[Request], actor: str, action: str, target: str, outcome: str) -> None:
@@ -168,14 +207,41 @@ async def lifespan(_: FastAPI):
     yield
 
 
+def _cors_origins() -> list[str]:
+    """Build explicit CORS origin allowlist from ALLOWED_ORIGINS and FRONTEND_URL (no wildcards)."""
+    raw_items: list[str] = []
+    for env_name in ("ALLOWED_ORIGINS", "FRONTEND_URL"):
+        val = os.getenv(env_name, "")
+        if val:
+            raw_items.extend(val.split(","))
+    if not raw_items:
+        raw_items = ["http://localhost:5173", "http://127.0.0.1:5173"]
+    origins: list[str] = []
+    for item in raw_items:
+        cleaned = item.strip().rstrip("/")
+        if cleaned and cleaned != "*" and cleaned not in origins:
+            origins.append(cleaned)
+    return origins or ["http://localhost:5173", "http://127.0.0.1:5173"]
+
+
+def _is_https_production(request: Request) -> bool:
+    """Detect HTTPS deployment (Vercel / reverse proxy) for Secure cross-site cookies."""
+    if os.getenv("COOKIE_SECURE", "").lower() in ("1", "true", "yes"):
+        return True
+    if os.getenv("VERCEL"):
+        return True
+    if request.url.scheme == "https":
+        return True
+    return request.headers.get("x-forwarded-proto", "").split(",")[0].strip().lower() == "https"
+
+
 app = FastAPI(title="AQUANEX AI API", version="0.3.0", lifespan=lifespan)
 app.add_middleware(SecurityHeadersMiddleware)
-_default_origins = "http://localhost:5173,http://127.0.0.1:5173"
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[o.strip() for o in os.getenv("ALLOWED_ORIGINS", _default_origins).split(",") if o.strip()],
+    allow_origins=_cors_origins(),
     allow_credentials=True,
-    allow_methods=["GET", "POST", "PATCH"],
+    allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
     allow_headers=["Content-Type", "X-Admin-Token", "Authorization"],
 )
 
@@ -393,6 +459,19 @@ def _zone_dataframe(zone_id: str, include_custom: bool = False) -> pd.DataFrame:
 
 
 # ---------- read & dashboard endpoints ----------
+@app.get("/")
+def root():
+    return {
+        "service": "AQUANEX AI API",
+        "status": "ok",
+        "version": app.version,
+        "data_source": "SIMULATED" if simulation.DATA_IS_SIMULATED else "LIVE",
+        "docs": "/docs",
+        "health": "/health",
+    }
+
+
+@app.get("/health")
 @app.get("/api/health")
 def health():
     return {"status": "ok", "data_source": "SIMULATED" if simulation.DATA_IS_SIMULATED else "LIVE"}
@@ -427,11 +506,13 @@ def auth_login(body: LoginIn, request: Request, response: Response):
         role = "admin"
 
     token = create_session_token(username, role)
+    is_https = _is_https_production(request)
     response.set_cookie(
         key=SESSION_COOKIE_NAME,
         value=token,
         httponly=True,
-        samesite="lax",
+        secure=is_https,
+        samesite="none" if is_https else "lax",
         max_age=28800,
         path="/",
     )
@@ -448,7 +529,14 @@ def auth_login(body: LoginIn, request: Request, response: Response):
 def auth_logout(request: Request, response: Response):
     sess = _extract_session_payload(request)
     _record_audit(request, sess["sub"] if sess else "anonymous", "logout", "/api/auth/logout", "success")
-    response.delete_cookie(SESSION_COOKIE_NAME, path="/")
+    is_https = _is_https_production(request)
+    response.delete_cookie(
+        SESSION_COOKIE_NAME,
+        path="/",
+        httponly=True,
+        secure=is_https,
+        samesite="none" if is_https else "lax",
+    )
     return {"authenticated": False}
 
 
@@ -827,7 +915,7 @@ async def analyze_vision(
     raw = await image.read()
     ext = _validate_image_bytes(raw)
     mime = {".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp"}[ext]
-    vision_dir = UPLOAD_DIR / "vision"
+    vision_dir = _upload_dir() / "vision"
     vision_dir.mkdir(parents=True, exist_ok=True)
     saved_name = f"vis-{secrets.token_hex(8)}{ext}"
     (vision_dir / saved_name).write_bytes(raw)
@@ -996,9 +1084,10 @@ async def create_report_with_upload(
     if image is not None and image.filename:
         raw = await image.read()
         ext = _validate_image_bytes(raw)
-        UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+        target_dir = _upload_dir()
+        target_dir.mkdir(parents=True, exist_ok=True)
         saved_name = f"{secrets.token_hex(8)}{ext}"
-        (UPLOAD_DIR / saved_name).write_bytes(raw)
+        (target_dir / saved_name).write_bytes(raw)
 
     return _insert_report(
         zone_id, category, cleaned_desc, contact, reporter_name, location_detail, incident_date, saved_name

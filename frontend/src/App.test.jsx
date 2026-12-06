@@ -157,6 +157,30 @@ describe("AQUANEX AI Frontend & Accessibility (axe-core)", () => {
     expect(screen.getByText(/Use Demo Autofill & Enter Platform/i)).toBeTruthy();
   });
 
+  it("uses VITE_API_BASE_URL without trailing slashes for login requests", async () => {
+    vi.stubEnv("VITE_API_BASE_URL", "https://aquanex-api.vercel.app/");
+    vi.resetModules();
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ authenticated: true, name: "Tester", role: "Analyst", role_code: "analyst" }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { api, API_BASE_URL } = await import("./services/api");
+    expect(API_BASE_URL).toBe("https://aquanex-api.vercel.app");
+
+    await api.login({ username: "Tester", admin_token: null });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://aquanex-api.vercel.app/api/auth/login",
+      expect.objectContaining({
+        credentials: "include",
+        method: "POST",
+      })
+    );
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
   it("passes automated axe-core WCAG structural/ARIA rules across core pages", async () => {
     const pages = [
       await runAxeCheck(

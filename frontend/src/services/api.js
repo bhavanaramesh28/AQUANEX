@@ -1,7 +1,12 @@
-const API_BASE = import.meta.env.VITE_API_BASE || "";
+const RAW_API_BASE =
+  import.meta.env.VITE_API_BASE_URL ||
+  import.meta.env.VITE_API_BASE ||
+  "";
+
+export const API_BASE_URL = RAW_API_BASE.replace(/\/+$/, "");
 
 async function request(path, options = {}) {
-  const res = await fetch(`${API_BASE}${path}`, {
+  const res = await fetch(`${API_BASE_URL}${path}`, {
     credentials: "include",
     ...options,
     headers: {

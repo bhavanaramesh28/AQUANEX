@@ -27,7 +27,7 @@ SESSION_COOKIE_NAME = "aquanex_session"
 
 
 def _signing_key() -> bytes:
-    env_secret = os.getenv("SESSION_SECRET", "")
+    env_secret = os.getenv("SESSION_SECRET") or os.getenv("SECRET_KEY") or ""
     return env_secret.encode("utf-8") if env_secret else _PROCESS_SECRET
 
 
