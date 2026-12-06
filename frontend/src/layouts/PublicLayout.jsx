@@ -1,5 +1,5 @@
 import { Link, NavLink } from "react-router-dom";
-import { ArrowLeft, ArrowRight, LogOut } from "lucide-react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import AnimatedWaterBackground from "../components/AnimatedWaterBackground";
 import { Logo } from "../components/Logo";
 
@@ -10,7 +10,7 @@ const PUBLIC_PAGES = [
   { path: "/about", label: "About" },
 ];
 
-export default function PublicLayout({ currentPath, onLogout, children }) {
+export default function PublicLayout({ currentPath, children }) {
   const idx = Math.max(0, PUBLIC_PAGES.findIndex((p) => p.path === currentPath));
   const prev = idx > 0 ? PUBLIC_PAGES[idx - 1] : null;
   const next = idx < PUBLIC_PAGES.length - 1 ? PUBLIC_PAGES[idx + 1] : null;
@@ -51,16 +51,6 @@ export default function PublicLayout({ currentPath, onLogout, children }) {
           </nav>
 
           <div className="flex items-center gap-2.5 shrink-0">
-            {onLogout && (
-              <button
-                type="button"
-                onClick={onLogout}
-                className="lime-focus hidden sm:inline-flex items-center gap-1.5 rounded-xl border border-[#2C383D] bg-[#222C31] px-3 py-2 text-xs font-medium text-[#D5DFDC] hover:bg-[#2C383D] hover:text-white cursor-pointer"
-              >
-                <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-                Sign Out
-              </button>
-            )}
             <Link
               to="/dashboard"
               className="lime-focus inline-flex items-center gap-1.5 rounded-xl bg-[#B5F36D] px-4 py-2 text-xs sm:text-sm font-bold text-[#171D22] hover:bg-[#A4E85A] transition-colors"
@@ -84,13 +74,19 @@ export default function PublicLayout({ currentPath, onLogout, children }) {
           </div>
 
           <div className="flex items-center gap-3">
-            <Link
-              to={prev ? prev.path : "/login"}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#E9EFEC] bg-[#F5F7F6] px-4 py-2 text-xs font-semibold text-[#171D22] hover:bg-[#EAF7F5]"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-              Previous: {prev ? prev.label : "Login"}
-            </Link>
+            {prev ? (
+              <Link
+                to={prev.path}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#E9EFEC] bg-[#F5F7F6] px-4 py-2 text-xs font-semibold text-[#171D22] hover:bg-[#EAF7F5]"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                Previous: {prev.label}
+              </Link>
+            ) : (
+              <span className="inline-flex items-center rounded-xl border border-[#E9EFEC] bg-[#F5F7F6] px-3.5 py-2 text-xs font-medium text-[#46534E]">
+                Platform Overview
+              </span>
+            )}
 
             <span className="hidden md:inline text-[11px] font-medium text-[#64716C]">
               Page {idx + 1} of {PUBLIC_PAGES.length}

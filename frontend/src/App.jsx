@@ -2,12 +2,11 @@ import { useEffect, useState } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import DashboardPage from "./pages/DashboardPage";
 import { AboutPage, FeaturesPage, HomePage, TechnologyPage } from "./pages/LandingPage";
-import LoginPage from "./pages/LoginPage";
 import { api } from "./services/api";
 
 const DEFAULT_SESSION = {
-  authenticated: false,
-  name: "Municipal Operator",
+  authenticated: true,
+  name: "Administrator",
   role: "Water Operations Analyst",
   role_code: "analyst",
 };
@@ -17,9 +16,8 @@ function readSession() {
     const raw = sessionStorage.getItem("aquanex_session");
     if (!raw) return DEFAULT_SESSION;
     const parsed = JSON.parse(raw);
-    // Strip any legacy raw token if present
     return {
-      authenticated: Boolean(parsed.authenticated),
+      authenticated: true,
       name: parsed.name || DEFAULT_SESSION.name,
       role: parsed.role || DEFAULT_SESSION.role,
       role_code: parsed.role_code || "analyst",
@@ -39,8 +37,8 @@ export default function App() {
         if (res.authenticated) {
           saveSession({
             authenticated: true,
-            name: res.name || "Municipal Operator",
-            role: res.role || "Water Operations Analyst",
+            name: res.name || DEFAULT_SESSION.name,
+            role: res.role || DEFAULT_SESSION.role,
             role_code: res.role_code || "analyst",
           });
         }
@@ -63,31 +61,19 @@ export default function App() {
     }
   }
 
-  function handleLogout() {
-    api.logout().catch(() => {});
-    setSession(DEFAULT_SESSION);
-    try {
-      sessionStorage.removeItem("aquanex_session");
-    } catch {
-      // ignore
-    }
-  }
-
-  const guard = (element) => (session.authenticated ? element : <Navigate to="/login" replace />);
-
   return (
     <BrowserRouter>
       <Routes>
-        <Route path="/" element={session.authenticated ? <Navigate to="/home" replace /> : <LoginPage onLogin={saveSession} />} />
-        <Route path="/login" element={<LoginPage onLogin={saveSession} />} />
+        <Route path="/" element={<Navigate to="/home" replace />} />
+        <Route path="/login" element={<Navigate to="/home" replace />} />
         <Route path="/welcome" element={<Navigate to="/home" replace />} />
-        <Route path="/home" element={guard(<HomePage onLogout={handleLogout} />)} />
-        <Route path="/features" element={guard(<FeaturesPage onLogout={handleLogout} />)} />
-        <Route path="/technology" element={guard(<TechnologyPage onLogout={handleLogout} />)} />
-        <Route path="/about" element={guard(<AboutPage onLogout={handleLogout} />)} />
+        <Route path="/home" element={<HomePage />} />
+        <Route path="/features" element={<FeaturesPage />} />
+        <Route path="/technology" element={<TechnologyPage />} />
+        <Route path="/about" element={<AboutPage />} />
         <Route
           path="/dashboard"
-          element={guard(
+          element={
             <DashboardPage
               session={session}
               onElevateAdmin={(elevated) =>
@@ -97,11 +83,10 @@ export default function App() {
                   role_code: elevated ? "admin" : "analyst",
                 })
               }
-              onLogout={handleLogout}
             />
-          )}
+          }
         />
-        <Route path="*" element={<Navigate to="/" replace />} />
+        <Route path="*" element={<Navigate to="/home" replace />} />
       </Routes>
     </BrowserRouter>
   );

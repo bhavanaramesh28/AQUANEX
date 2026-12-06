@@ -209,9 +209,9 @@ function SmartCityHeroVisual() {
   );
 }
 
-export function HomePage({ onLogout }) {
+export function HomePage() {
   return (
-    <PublicLayout currentPath="/home" onLogout={onLogout}>
+    <PublicLayout currentPath="/home">
       <section className="py-4 lg:py-10">
         <div className="grid items-center gap-10 lg:grid-cols-12">
           <div className="lg:col-span-6 space-y-6">
@@ -251,9 +251,9 @@ export function HomePage({ onLogout }) {
   );
 }
 
-export function FeaturesPage({ onLogout }) {
+export function FeaturesPage() {
   return (
-    <PublicLayout currentPath="/features" onLogout={onLogout}>
+    <PublicLayout currentPath="/features">
       <div className="space-y-10">
         <div className="max-w-2xl">
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#164E52]">Features &amp; AI Modules</p>
@@ -309,9 +309,9 @@ export function FeaturesPage({ onLogout }) {
   );
 }
 
-export function TechnologyPage({ onLogout }) {
+export function TechnologyPage() {
   return (
-    <PublicLayout currentPath="/technology" onLogout={onLogout}>
+    <PublicLayout currentPath="/technology">
       <div className="space-y-10">
         <div className="max-w-2xl">
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#164E52]">Technology Stack</p>
@@ -357,9 +357,9 @@ export function TechnologyPage({ onLogout }) {
   );
 }
 
-export function AboutPage({ onLogout }) {
+export function AboutPage() {
   return (
-    <PublicLayout currentPath="/about" onLogout={onLogout}>
+    <PublicLayout currentPath="/about">
       <div className="space-y-10">
         <div className="max-w-2xl">
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#164E52]">About AQUANEX AI</p>

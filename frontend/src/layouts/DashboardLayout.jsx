@@ -16,7 +16,6 @@ import {
   GitCompare,
   LayoutDashboard,
   Leaf,
-  LogOut,
   Map as MapIcon,
   Menu,
   Network,
@@ -56,7 +55,6 @@ export default function DashboardLayout({
   onSelectTab,
   onBackToWelcome,
   session,
-  onLogout,
   apiHealth,
   alertCount = 0,
   children,
@@ -171,11 +169,11 @@ export default function DashboardLayout({
         </div>
         <button
           type="button"
-          onClick={onLogout}
+          onClick={onBackToWelcome}
           className="lime-focus w-full inline-flex items-center justify-center gap-2 rounded-xl border border-[#2C383D] bg-[#222C31] px-3 py-2 text-xs font-medium text-[#D5DFDC] hover:bg-[#2C383D] hover:text-white cursor-pointer transition-colors"
         >
-          <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-          Sign Out
+          <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+          Back to Home
         </button>
       </div>
     </div>

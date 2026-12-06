@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import axe from "axe-core";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
@@ -8,7 +8,6 @@ import App from "./App";
 import { NAV_ITEMS } from "./layouts/DashboardLayout";
 import AquaAssistantView from "./pages/AquaAssistantView";
 import { AboutPage, FeaturesPage, HomePage, TechnologyPage } from "./pages/LandingPage";
-import LoginPage from "./pages/LoginPage";
 import QualityAssessmentView from "./pages/QualityAssessmentView";
 
 async function runAxeCheck(ui, pageName) {
@@ -26,17 +25,22 @@ async function runAxeCheck(ui, pageName) {
 }
 
 describe("AQUANEX AI Frontend & Accessibility (axe-core)", () => {
-  it("starts at the Login page first when unauthenticated", () => {
+  it("opens directly on the Home page without a login gate", () => {
     sessionStorage.clear();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({ ok: true, json: async () => ({ authenticated: false }) })
+    );
     render(<App />);
-    expect(screen.getByText(/Sign In to AQUANEX AI/i)).toBeTruthy();
-    expect(screen.getByText(/Page 1 • Operator Login/i)).toBeTruthy();
+    expect(screen.getAllByText(/Every Drop Matters\./i).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Sign In to AQUANEX AI/i)).toBeNull();
+    vi.unstubAllGlobals();
   });
 
   it("renders Home, Features, Technology, and About as strictly individual pages", () => {
     const { unmount: u1 } = render(
       <MemoryRouter>
-        <HomePage onLogout={() => {}} />
+        <HomePage />
       </MemoryRouter>
     );
     expect(screen.getAllByText(/Every Drop Matters\./i).length).toBeGreaterThan(0);
@@ -46,7 +50,7 @@ describe("AQUANEX AI Frontend & Accessibility (axe-core)", () => {
 
     const { unmount: u2 } = render(
       <MemoryRouter>
-        <FeaturesPage onLogout={() => {}} />
+        <FeaturesPage />
       </MemoryRouter>
     );
     expect(screen.getByText(/5-Stage Intelligence Pipeline/i)).toBeTruthy();
@@ -55,7 +59,7 @@ describe("AQUANEX AI Frontend & Accessibility (axe-core)", () => {
 
     const { unmount: u3 } = render(
       <MemoryRouter>
-        <TechnologyPage onLogout={() => {}} />
+        <TechnologyPage />
       </MemoryRouter>
     );
     expect(screen.getByText(/Production-Grade AI, ML & Web Architecture/i)).toBeTruthy();
@@ -64,7 +68,7 @@ describe("AQUANEX AI Frontend & Accessibility (axe-core)", () => {
 
     render(
       <MemoryRouter>
-        <AboutPage onLogout={() => {}} />
+        <AboutPage />
       </MemoryRouter>
     );
     expect(screen.getByText(/Who AQUANEX AI Supports/i)).toBeTruthy();
@@ -143,21 +147,7 @@ describe("AQUANEX AI Frontend & Accessibility (axe-core)", () => {
     expect(screen.getAllByText("Not Evaluated").length).toBeGreaterThan(0);
   });
 
-  it("autofills demo operator details on the Login page", () => {
-    render(
-      <MemoryRouter>
-        <LoginPage onLogin={() => {}} />
-      </MemoryRouter>
-    );
-    const input = screen.getByLabelText(/Operator Name/i);
-    expect(input.value).toBe("Ananya Sharma (Water Analyst)");
-
-    fireEvent.click(screen.getByRole("button", { name: "Field Engineer" }));
-    expect(input.value).toBe("Rohan Verma (Field Engineer)");
-    expect(screen.getByText(/Use Demo Autofill & Enter Platform/i)).toBeTruthy();
-  });
-
-  it("uses VITE_API_BASE_URL without trailing slashes for login requests", async () => {
+  it("uses VITE_API_BASE_URL without trailing slashes for requests", async () => {
     vi.stubEnv("VITE_API_BASE_URL", "https://aquanex-api.vercel.app/");
     vi.resetModules();
     const fetchMock = vi.fn().mockResolvedValue({
@@ -185,31 +175,25 @@ describe("AQUANEX AI Frontend & Accessibility (axe-core)", () => {
     const pages = [
       await runAxeCheck(
         <MemoryRouter>
-          <LoginPage onLogin={() => {}} />
-        </MemoryRouter>,
-        "LoginPage"
-      ),
-      await runAxeCheck(
-        <MemoryRouter>
-          <HomePage onLogout={() => {}} />
+          <HomePage />
         </MemoryRouter>,
         "HomePage"
       ),
       await runAxeCheck(
         <MemoryRouter>
-          <FeaturesPage onLogout={() => {}} />
+          <FeaturesPage />
         </MemoryRouter>,
         "FeaturesPage"
       ),
       await runAxeCheck(
         <MemoryRouter>
-          <TechnologyPage onLogout={() => {}} />
+          <TechnologyPage />
         </MemoryRouter>,
         "TechnologyPage"
       ),
       await runAxeCheck(
         <MemoryRouter>
-          <AboutPage onLogout={() => {}} />
+          <AboutPage />
         </MemoryRouter>,
         "AboutPage"
       ),

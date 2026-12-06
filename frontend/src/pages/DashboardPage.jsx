@@ -23,7 +23,7 @@ const AquaVisionView = lazy(() => import("./AquaVisionView"));
 const AquaCarbonView = lazy(() => import("./AquaCarbonView"));
 const QualityAssessmentView = lazy(() => import("./QualityAssessmentView"));
 
-export default function DashboardPage({ session, onElevateAdmin, onLogout }) {
+export default function DashboardPage({ session, onElevateAdmin }) {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState("overview");
   const [apiHealth, setApiHealth] = useState(null);
@@ -34,11 +34,6 @@ export default function DashboardPage({ session, onElevateAdmin, onLogout }) {
     api.earlyWarnings().then((res) => setAlertCount(res.total_alerts || 0)).catch(() => {});
   }, []);
 
-  function handleLogout() {
-    onLogout();
-    navigate("/");
-  }
-
   function handleSelectTab(tab) {
     setActiveTab(tab);
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -48,9 +43,8 @@ export default function DashboardPage({ session, onElevateAdmin, onLogout }) {
     <DashboardLayout
       activeTab={activeTab}
       onSelectTab={handleSelectTab}
-      onBackToWelcome={() => navigate("/about")}
+      onBackToWelcome={() => navigate("/home")}
       session={session}
-      onLogout={handleLogout}
       apiHealth={apiHealth}
       alertCount={alertCount}
     >
