@@ -1,0 +1,40 @@
+{
+  "tool": "axe-core (Vitest jsdom)",
+  "timestamp": "2026-12-05T06:37:01.130Z",
+  "pages_audited": 6,
+  "total_violations": 0,
+  "total_rule_passes": 120,
+  "limitation": "Executed in jsdom without browser layout paint; live Chrome Lighthouse contrast & screen-reader testing remain manual.",
+  "pages": [
+    {
+      "page": "LoginPage",
+      "violations": [],
+      "passes": 20
+    },
+    {
+      "page": "HomePage",
+      "violations": [],
+      "passes": 24
+    },
+    {
+      "page": "FeaturesPage",
+      "violations": [],
+      "passes": 19
+    },
+    {
+      "page": "TechnologyPage",
+      "violations": [],
+      "passes": 19
+    },
+    {
+      "page": "AboutPage",
+      "violations": [],
+      "passes": 19
+    },
+    {
+      "page": "AquaAssistantView",
+      "violations": [],
+      "passes": 19
+    }
+  ]
+}

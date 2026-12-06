@@ -1,0 +1,107 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-display: "Poppins", system-ui, -apple-system, sans-serif;
+    --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+    --charcoal-primary: #171d22;
+    --charcoal-secondary: #222c31;
+    --charcoal-hover: #2c383d;
+    --lime-neon: #b5f36d;
+    --lime-hover: #a4e85a;
+    --bg-main: #f5f7f6;
+    --bg-card: #ffffff;
+    --text-primary: #171d22;
+    --text-secondary: #46534e;
+    --text-muted: #64716c;
+    --border-subtle: #e9efec;
+    --aqua-deep: #164e52;
+    --aqua-light: #eaf7f5;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--bg-main);
+    color: var(--text-primary);
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+
+  :focus-visible {
+    outline: 2px solid #164e52;
+    outline-offset: 2px;
+  }
+}
+
+.enterprise-card {
+  background-color: #ffffff;
+  border: 1px solid #e9efec;
+  box-shadow: 0 1px 2px rgba(23, 29, 34, 0.04);
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.enterprise-card:hover {
+  box-shadow: 0 6px 18px rgba(23, 29, 34, 0.06);
+}
+
+.charcoal-card {
+  background-color: #222c31;
+  border: 1px solid #2c383d;
+  color: #ffffff;
+}
+
+.lime-focus:focus-visible {
+  outline: 2px solid #b5f36d;
+  outline-offset: 2px;
+}
+
+@keyframes pulseFlow {
+  0% { stroke-dashoffset: 48; }
+  100% { stroke-dashoffset: 0; }
+}
+
+@keyframes pageEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-pipe-flow {
+  stroke-dasharray: 8 8;
+  animation: pulseFlow 2.2s linear infinite;
+}
+
+.animate-page-enter {
+  animation: pageEnter 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-pipe-flow,
+  .animate-page-enter,
+  .enterprise-card {
+    animation: none;
+    transition: none;
+  }
+}
+
+@media print {
+  aside, header, nav, button {
+    display: none !important;
+  }
+  body, main {
+    background: #ffffff !important;
+    color: #171d22 !important;
+  }
+}
+
+.leaflet-container {
+  font-family: var(--font-sans);
+  z-index: 1;
+}
